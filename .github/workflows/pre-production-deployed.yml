@@ -1,0 +1,20 @@
+# Test only: stands in for a real deploy started by a merged PR (like business-api-net's
+# deploy workflows). Label the PR fail-deploy to pretend the deploy failed.
+name: Deploy to Pre Production
+
+on:
+  pull_request:
+    types: [closed]
+    branches: [ pre-production-deployed ]
+
+jobs:
+  deploy:
+    if: github.event.pull_request.merged == true
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Deploying pre-production-deployed at $GITHUB_SHA (pretend)"
+      - name: Deploy failed
+        if: contains(github.event.pull_request.labels.*.name, 'fail-deploy')
+        run: |
+          echo "::error::Pretend deploy failure"
+          exit 1

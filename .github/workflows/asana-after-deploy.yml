@@ -1,0 +1,80 @@
+# Records deploys in Asana without changing the deploy workflows (with ASANA_UPDATE_ON=deploy):
+# it runs when one of the deploy workflows below finishes, and only when it succeeded.
+# Add as .github/workflows/asana-after-deploy.yml on the default branch (main): GitHub reads
+# this trigger from there only. Then list your deploy workflows twice, in workflows: and in
+# DEPLOYS, each by its exact name: and with the branch it deploys. Renaming a deploy workflow
+# means renaming it here too, or its deploys stop updating Asana.
+# Settings: as asana-tracking.yml.
+name: Asana after deploy
+
+on:
+  workflow_run:
+    workflows: [Dev Deploy, Staging Deploy, Deploy to Pre Production, Deploy to Production]
+    types: [completed]
+
+jobs:
+  # Which branch the finished workflow deploys, and the commit it deployed.
+  find:
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      branch: ${{ steps.find.outputs.branch }}
+      sha: ${{ steps.find.outputs.sha }}
+    steps:
+      - id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEPLOYS: |
+            Dev Deploy: dev-deployed
+            Staging Deploy: staging-deployed
+            Deploy to Pre Production: pre-production-deployed
+            Deploy to Production: production-deployed
+          WORKFLOW: ${{ github.event.workflow_run.name }}
+          EVENT: ${{ github.event.workflow_run.event }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          branch=""
+          while IFS= read -r line; do
+            [ "${line%%:*}" = "$WORKFLOW" ] && branch=$(echo "${line#*:}" | xargs)
+          done <<< "$DEPLOYS"
+          if [ -z "$branch" ]; then
+            echo "::error::'$WORKFLOW' is not in DEPLOYS: add it with the branch it deploys."
+            exit 1
+          fi
+          case "$EVENT" in
+            pull_request|pull_request_target)
+              # Started by a merged PR: what was deployed is the PR's merge into the branch.
+              sha=$(gh api "repos/$GITHUB_REPOSITORY/pulls?state=closed&base=$branch&sort=updated&direction=desc&per_page=50" \
+                --jq "[.[] | select(.merged_at != null and (.head.sha == \"$HEAD_SHA\" or .merge_commit_sha == \"$HEAD_SHA\"))] | sort_by(.merged_at) | last | .merge_commit_sha // empty")
+              if [ -z "$sha" ]; then
+                echo "No PR at $HEAD_SHA was merged into $branch: nothing was deployed."
+                exit 0
+              fi ;;
+            *)
+              # Started by hand or by a push: it deployed the commit it ran on, if that is the branch.
+              if [ "$HEAD_BRANCH" != "$branch" ]; then
+                echo "::notice::'$WORKFLOW' ran on $HEAD_BRANCH, not $branch: not recorded. The next deploy of $branch records it."
+                exit 0
+              fi
+              sha=$HEAD_SHA ;;
+          esac
+          echo "'$WORKFLOW' deployed $branch at $sha"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+  asana:
+    needs: find
+    if: needs.find.outputs.sha != ''
+    permissions:
+      contents: write          # the bookmark tag, asana-deployed/<stage>
+      pull-requests: read
+    uses: admin-rezeve/release-notes/.github/workflows/asana-deployed.yml@main
+    with:
+      stage: ${{ needs.find.outputs.branch }}
+      sha: ${{ needs.find.outputs.sha }}
+    secrets: inherit

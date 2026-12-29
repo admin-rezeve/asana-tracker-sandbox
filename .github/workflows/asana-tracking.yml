@@ -1,0 +1,17 @@
+# Add as .github/workflows/asana-tracking.yml in each repository.
+# On every PR it adds the Asana link (from the branch name) to the PR description, or "No Asana
+# link" for a branch without a task ID. Optionally make "asana / asana" a required check on the
+# stage branches (Settings > Branches): it fails only for a task ID that is not found.
+name: Asana tracking
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened, closed]
+
+jobs:
+  asana:
+    permissions:
+      contents: read
+      pull-requests: write    # the Asana link in the PR description
+    uses: admin-rezeve/release-notes/.github/workflows/asana-tracking.yml@main
+    secrets: inherit
