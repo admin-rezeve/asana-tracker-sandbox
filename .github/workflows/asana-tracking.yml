@@ -13,5 +13,5 @@ jobs:
     permissions:
       contents: read
       pull-requests: write    # the Asana link in the PR description
-    uses: admin-rezeve/release-notes/.github/workflows/asana-tracking.yml@main
+    uses: admin-rezeve/release-notes/.github/workflows/asana-tracking.yml@test/main-task-only
     secrets: inherit

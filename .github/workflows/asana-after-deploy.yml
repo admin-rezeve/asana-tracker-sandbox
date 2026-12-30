@@ -73,7 +73,7 @@ jobs:
     permissions:
       contents: write          # the bookmark tag, asana-deployed/<stage>
       pull-requests: read
-    uses: admin-rezeve/release-notes/.github/workflows/asana-deployed.yml@main
+    uses: admin-rezeve/release-notes/.github/workflows/asana-deployed.yml@test/main-task-only
     with:
       stage: ${{ needs.find.outputs.branch }}
       sha: ${{ needs.find.outputs.sha }}
